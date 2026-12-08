@@ -21,6 +21,9 @@ import { AuthModal } from '@/components/auth/AuthModal';
 import { UserProfileModal } from '@/components/auth/UserProfileModal';
 import { MyResearchView } from '@/components/views/MyResearchView';
 import { StorageRetentionView } from '@/components/views/StorageRetentionView';
+import { CaptureImportView } from '@/components/views/CaptureImportView';
+import { KnowledgeConnectionsView } from '@/components/views/KnowledgeConnectionsView';
+import { SettingsAccountView } from '@/components/views/SettingsAccountView';
 import { AgentStudioSourceSelector } from '@/components/workspace/AgentStudioSourceSelector';
 import { getSupabasePublicClient } from '@/lib/db/client';
 import { INITIAL_TENANTS, TenantDataset } from '@/lib/mock-data';
@@ -477,38 +480,33 @@ export default function BrainnoteApp() {
     }
   };
 
-  // Save AI response as a note in the notebook
+  // Save AI Chat response into Notepad as a linked personal note (distinct from AI artifacts)
   const handleSaveAsNote = (content: string) => {
     if (!activeNotebook) return;
-    const activeNote = activeNotebook.savedNotes[0];
-    const newContent = activeNote.content
-      ? `${activeNote.content}\n\n---\n**Saved Note (${new Date().toLocaleTimeString()}):**\n${content}`
-      : `**Saved Note (${new Date().toLocaleTimeString()}):**\n${content}`;
-
-    const updatedNote: Note = {
-      ...activeNote,
-      content: newContent,
+    const newNoteId = `note-personal-${Date.now()}`;
+    const linkedSources = (activeNotebook.sources || []).filter((s) =>
+      activeNotebook.selectedSourceIds.includes(s.id)
+    );
+    const personalNote: Note = {
+      id: newNoteId,
+      tenantId: activeTenantId,
+      userId: currentDataset.user.id,
+      noteKind: 'personal',
+      linkedNotebookId: activeNotebook.id,
+      title: `Notes from ${activeNotebook.title} (${new Date().toLocaleDateString()})`,
+      content,
+      isPinned: false,
+      isArchived: false,
+      tags: [],
+      sources: linkedSources,
+      aiArtifacts: [],
+      createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
-    setDatasets((prev) => ({
-      ...prev,
-      [activeTenantId]: {
-        ...prev[activeTenantId],
-        notes: prev[activeTenantId].notes.map((n) => (n.id === updatedNote.id ? updatedNote : n)),
-      },
-    }));
-
-    fetch('/api/notes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tenantId: activeTenantId,
-        note: updatedNote,
-      }),
-    }).catch(() => { });
-
-    showToast('Saved response to notebook notes!');
+    handleSaveNote(personalNote);
+    setSelectedNoteId(newNoteId);
+    showToast('Saved response as a personal note in Notepad!');
   };
 
   // Save note handler for My Notes view
@@ -575,14 +573,16 @@ export default function BrainnoteApp() {
     }
   };
 
-  // Create Quick Note action accessible throughout app
+  // Create Quick Personal Note action accessible throughout app
   const handleCreateQuickNote = () => {
-    const newNoteId = `note-${Date.now()}`;
+    const newNoteId = `note-personal-${Date.now()}`;
     const newNote: Note = {
       id: newNoteId,
       tenantId: activeTenantId,
       userId: currentDataset.user.id,
-      title: 'Untitled Note',
+      noteKind: 'personal',
+      linkedNotebookId: activeNotebook?.id,
+      title: 'Untitled Personal Note',
       content: '',
       isPinned: false,
       isArchived: false,
@@ -593,24 +593,32 @@ export default function BrainnoteApp() {
       updatedAt: new Date().toISOString(),
     };
 
-    setDatasets((prev) => {
-      const current = prev[activeTenantId] || prev['tenant-acme'];
-      return {
-        ...prev,
-        [activeTenantId]: {
-          ...current,
-          notes: [newNote, ...current.notes],
-          usage: {
-            ...current.usage,
-            notesCount: current.notes.length + 1,
-          },
-        },
-      };
-    });
-
+    handleSaveNote(newNote);
     setSelectedNoteId(newNoteId);
-    setCurrentSection('my_notes');
-    showToast('New note created');
+    setCurrentSection('notepad');
+    showToast('New personal note created in Notepad');
+  };
+
+  // Save AI Chat response explicitly as an AI Artifact (distinct from personal Notepad notes)
+  const handleSaveChatAsArtifact = (content: string) => {
+    if (!activeNotebook) return;
+    const artifact: AIArtifact = {
+      id: `art-chat-${Date.now()}`,
+      tenantId: activeTenantId,
+      noteId: activeNotebook.id,
+      userId: currentDataset.user.id,
+      artifactType: 'qa',
+      title: `Grounded Chat Synthesis: ${activeNotebook.title}`,
+      content: {
+        summaryText: content.slice(0, 260),
+        formattedMarkdown: content,
+      },
+      modelUsed: 'grounded-chat',
+      tokensConsumed: Math.ceil(content.length / 4),
+      createdAt: new Date().toISOString(),
+    };
+    handleSaveArtifact(artifact);
+    showToast('Saved response as AI Artifact in Creation Studio');
   };
 
   // Persona selection handler
@@ -849,26 +857,28 @@ export default function BrainnoteApp() {
     showToast('Artifact deleted.');
   };
 
-  // Completion of Add Source Modal
+  // Completion of Add Source Modal or Capture & Import View (preserves authoritative server source record)
   const handleIngestComplete = (
     sourceType: SourceType,
     title: string,
     urlOrFile: string,
     initialNoteContent: string,
     artifacts?: AIArtifact[],
-    createdNoteId?: string
+    createdNoteId?: string,
+    serverSource?: NoteSource,
+    serverNote?: Note
   ) => {
-    const targetNoteId = createdNoteId || (activeNotebook ? activeNotebook.id : `note-${Date.now()}`);
+    const targetNoteId = serverNote?.id || createdNoteId || (activeNotebook ? activeNotebook.id : `note-${Date.now()}`);
 
-    const newSource: NoteSource = {
+    const newSource: NoteSource = serverSource || {
       id: `src-${Date.now()}`,
       tenantId: activeTenantId,
       noteId: targetNoteId,
       sourceType,
       title,
       sourceUrl: urlOrFile.startsWith('http') ? urlOrFile : undefined,
-      rawTranscript: initialNoteContent || `Extracted content for ${title}`,
-      processingStatus: 'completed',
+      rawTranscript: initialNoteContent || '',
+      processingStatus: initialNoteContent ? 'ready' : 'failed',
       createdAt: new Date().toISOString(),
     };
 
@@ -891,13 +901,14 @@ export default function BrainnoteApp() {
         };
         updatedNotes = current.notes.map((n) => (n.id === targetNoteId ? updatedNote : n));
       } else {
-        const brandNewNote: Note = {
+        const brandNewNote: Note = serverNote || {
           id: targetNoteId,
           tenantId: activeTenantId,
           userId: 'user-active',
-          title,
+          noteKind: 'source_notebook',
+          title: newSource.title || title,
           content: initialNoteContent,
-          isPinned: true,
+          isPinned: false,
           isArchived: false,
           tags: [
             { id: `t-${sourceType}-${Date.now()}`, tenantId: activeTenantId, name: sourceType, color: '#7C3AED' },
@@ -923,20 +934,18 @@ export default function BrainnoteApp() {
       };
     });
 
-    // Select this notebook and source
+    // Select this notebook and authoritative server source ID
     setActiveNotebookId(targetNoteId);
     setSelectedNoteId(targetNoteId);
     setSelectedSourceMap((prev) => ({
       ...prev,
-      [targetNoteId]: [...(prev[targetNoteId] || []), newSource.id],
+      [targetNoteId]: Array.from(new Set([...(prev[targetNoteId] || []), newSource.id])),
     }));
 
-    // AUTOMATIC DOCUMENT OPENING AFTER INGESTION (Requirement 2 & 4)
     if (artifacts && artifacts.length > 0) {
-      setGlobalViewerArtifactId(artifacts[0].id);
-      showToast(`Ingested "${title}" & created ${artifacts.length} educational artifacts!`);
+      showToast(`Ingested "${newSource.title}" (${newSource.processingStatus.replace('_', ' ')})`);
     } else {
-      showToast(`Added source: ${title}`);
+      showToast(`Added source: ${newSource.title}`);
     }
 
     setIsIngestModalOpen(false);
@@ -970,14 +979,8 @@ export default function BrainnoteApp() {
   };
 
   const handleSelectSection = (section: PrimaryNavSection) => {
-    if (section === 'settings') {
-      setIsBillingModalOpen(true);
-    } else if (section === 'profile') {
-      setIsUserProfileModalOpen(true);
-    } else {
-      setCurrentSection(section);
-      setIsMobileSidebarOpen(false);
-    }
+    setCurrentSection(section);
+    setIsMobileSidebarOpen(false);
   };
 
   const handleLogout = async () => {
@@ -1090,8 +1093,8 @@ export default function BrainnoteApp() {
           activeNotebook={activeNotebook}
           onSelectNotebook={setActiveNotebookId}
           onCreateNotebook={handleCreateNotebook}
-          onOpenCapture={() => handleOpenAddSource('youtube')}
-          onOpenSettings={() => setIsBillingModalOpen(true)}
+          onOpenCapture={() => setCurrentSection('capture_import')}
+          onOpenSettings={() => setCurrentSection('settings')}
           onOpenBilling={() => setIsBillingModalOpen(true)}
           onLogout={handleLogout}
           isCollapsed={isSidebarCollapsed}
@@ -1127,11 +1130,11 @@ export default function BrainnoteApp() {
                 setIsMobileSidebarOpen(false);
               }}
               onOpenCapture={() => {
-                handleOpenAddSource('youtube');
+                setCurrentSection('capture_import');
                 setIsMobileSidebarOpen(false);
               }}
               onOpenSettings={() => {
-                setIsBillingModalOpen(true);
+                setCurrentSection('settings');
                 setIsMobileSidebarOpen(false);
               }}
               onOpenBilling={() => {
@@ -1175,6 +1178,7 @@ export default function BrainnoteApp() {
 
         {/* Dynamic View Router */}
         <main className="flex-1 overflow-hidden flex flex-col">
+          {/* 1. HOME DASHBOARD */}
           {currentSection === 'home' && (
             <HomeDashboardView
               userName={currentDataset.user.name}
@@ -1184,12 +1188,39 @@ export default function BrainnoteApp() {
               onSelectNotebook={setActiveNotebookId}
               onCreateNotebook={handleCreateNotebook}
               onNavigate={setCurrentSection}
-              onOpenCapture={handleOpenAddSource}
+              onOpenCapture={() => setCurrentSection('capture_import')}
               onToggleSource={handleToggleSource}
             />
           )}
 
-          {currentSection === 'library' && (
+          {/* 2. CAPTURE & IMPORT */}
+          {currentSection === 'capture_import' && (
+            <CaptureImportView
+              tenantId={activeTenantId}
+              onIngestSuccess={({ source, note, artifacts, initialMarkdown }) => {
+                handleIngestComplete(
+                  source.sourceType,
+                  source.title,
+                  source.sourceUrl || source.title,
+                  initialMarkdown || source.rawTranscript || '',
+                  artifacts,
+                  note?.id || source.noteId,
+                  source,
+                  note
+                );
+              }}
+              onOpenExtension={() => setIsExtensionModalOpen(true)}
+              onNavigateToLibrary={() => setCurrentSection('library')}
+              onNavigateToChat={() => setCurrentSection('ai_chat')}
+              onShowToast={showToast}
+            />
+          )}
+
+          {/* 3. KNOWLEDGE LIBRARY */}
+          {(currentSection === 'library' ||
+            currentSection === 'web_sources' ||
+            currentSection === 'documents' ||
+            currentSection === 'videos') && (
             <KnowledgeLibraryView
               notebooks={notebooks}
               activeNotebook={activeNotebook}
@@ -1198,30 +1229,12 @@ export default function BrainnoteApp() {
               onToggleSource={handleToggleSource}
               onSelectAll={handleSelectAllSources}
               onDeselectAll={handleDeselectAllSources}
-              onOpenCapture={handleOpenAddSource}
+              onOpenCapture={() => setCurrentSection('capture_import')}
               onDeleteSource={handleDeleteSource}
             />
           )}
 
-          {currentSection === 'my_notes' && (
-            <MyNotesView
-              notes={currentDataset.notes}
-              notebooks={notebooks}
-              activeNotebook={activeNotebook}
-              initialSelectedNoteId={selectedNoteId || undefined}
-              onSaveNote={handleSaveNote}
-              onDeleteNote={handleDeleteNote}
-              onNavigateToChat={(noteTitle, content) => {
-                setCurrentSection('ai_chat');
-                showToast(`Context set to: ${noteTitle}`);
-              }}
-              onNavigateToLearning={() => setCurrentSection('learning_review')}
-              onOpenShareModal={(note) => setIsShareModalOpen(true)}
-              onShowToast={showToast}
-              activeTenantId={activeTenantId}
-            />
-          )}
-
+          {/* 4. AI CHAT STUDIO */}
           {currentSection === 'ai_chat' && (
             <ChatStudioView
               notebookTitle={activeNotebook?.title || 'Notebook Knowledge Workspace'}
@@ -1232,6 +1245,7 @@ export default function BrainnoteApp() {
               customInstructions={activeNotebook?.customInstructions}
               onSendMessage={handleSendMessage}
               onSaveAsNote={handleSaveAsNote}
+              onSaveAsArtifact={handleSaveChatAsArtifact}
               onSelectPersona={handleSelectPersona}
               onToggleSource={handleToggleSource}
               onSelectAllSources={handleSelectAllSources}
@@ -1240,6 +1254,27 @@ export default function BrainnoteApp() {
             />
           )}
 
+          {/* 5. NOTEPAD (Integrated Personal Notes Workspace) */}
+          {(currentSection === 'notepad' || currentSection === 'my_notes') && (
+            <MyNotesView
+              notes={currentDataset.notes}
+              notebooks={notebooks}
+              activeNotebook={activeNotebook}
+              initialSelectedNoteId={selectedNoteId || undefined}
+              onSaveNote={handleSaveNote}
+              onDeleteNote={handleDeleteNote}
+              onNavigateToChat={(noteTitle) => {
+                setCurrentSection('ai_chat');
+                showToast(`Context set to: ${noteTitle}`);
+              }}
+              onNavigateToLearning={() => setCurrentSection('learning_review')}
+              onOpenShareModal={() => setIsShareModalOpen(true)}
+              onShowToast={showToast}
+              activeTenantId={activeTenantId}
+            />
+          )}
+
+          {/* 6. AI CREATION STUDIO */}
           {currentSection === 'creation_studio' && (
             <CreationStudioView
               artifacts={activeNotebook?.artifacts || []}
@@ -1259,7 +1294,10 @@ export default function BrainnoteApp() {
             />
           )}
 
-          {currentSection === 'learning_review' && (
+          {/* 7. LEARNING & REVIEW */}
+          {(currentSection === 'learning_review' ||
+            currentSection === 'study_tools' ||
+            currentSection === 'interview_prep') && (
             <LearningReviewView
               notebooks={notebooks}
               activeNotebook={activeNotebook}
@@ -1270,17 +1308,69 @@ export default function BrainnoteApp() {
             />
           )}
 
+          {/* 8. MEETING INTELLIGENCE */}
           {currentSection === 'meetings' && (
             <MeetingIntelligenceView
               notebooks={notebooks}
               activeNotebook={activeNotebook}
-              onOpenCapture={handleOpenAddSource}
+              onOpenCapture={() => setCurrentSection('capture_import')}
               onGenerateTool={handleGenerateStudioTool}
               isGenerating={isGeneratingStudio}
               onOpenArtifact={(id) => setGlobalViewerArtifactId(id)}
             />
           )}
 
+          {/* 9. KNOWLEDGE CONNECTIONS */}
+          {(currentSection === 'knowledge_connections' || currentSection === 'research_visualization') && (
+            <KnowledgeConnectionsView
+              notebooks={notebooks}
+              notes={currentDataset.notes}
+              onSelectNotebook={setActiveNotebookId}
+              onSelectNote={setSelectedNoteId}
+              onNavigate={setCurrentSection}
+            />
+          )}
+
+          {/* 10. SETTINGS & ACCOUNT */}
+          {(currentSection === 'settings' || currentSection === 'profile' || currentSection === 'retention') && (
+            <SettingsAccountView
+              user={currentDataset.user}
+              tenant={currentDataset.tenant}
+              subscription={currentDataset.subscription}
+              usage={currentDataset.usage}
+              notebooks={notebooks}
+              retentionPolicy={retentionPolicy}
+              onChangeRetentionPolicy={(p) => {
+                setRetentionPolicy(p);
+                showToast(`Retention policy updated to ${p === -1 ? 'Indefinite' : `${p} days`}.`);
+              }}
+              onUpdateUser={(updated) => {
+                setDatasets((prev) => ({
+                  ...prev,
+                  [activeTenantId]: {
+                    ...prev[activeTenantId],
+                    user: {
+                      ...prev[activeTenantId].user,
+                      name: updated.name,
+                      email: updated.email,
+                    },
+                  },
+                }));
+                showToast('Profile updated successfully.');
+              }}
+              onOpenBillingModal={() => setIsBillingModalOpen(true)}
+              onOpenShareModal={() => setIsShareModalOpen(true)}
+              onTogglePermanent={handleTogglePermanent}
+              onExtendRetention={handleExtendRetention}
+              onMoveToTrash={handleMoveToTrash}
+              onRestoreFromTrash={handleRestoreFromTrash}
+              onPurgeTrash={handlePurgeTrash}
+              onLogout={handleLogout}
+              onShowToast={showToast}
+            />
+          )}
+
+          {/* Preserved Legacy Routes */}
           {currentSection === 'my_research' && (
             <MyResearchView
               notebooks={notebooks}
@@ -1292,7 +1382,7 @@ export default function BrainnoteApp() {
               onDeleteSession={handleDeleteSession}
               onTogglePermanent={handleTogglePermanent}
               onOpenArtifact={(id) => setGlobalViewerArtifactId(id)}
-              onOpenCapture={() => handleOpenAddSource('document')}
+              onOpenCapture={() => setCurrentSection('capture_import')}
               onNavigate={setCurrentSection}
               onShowToast={showToast}
             />
@@ -1300,7 +1390,6 @@ export default function BrainnoteApp() {
 
           {currentSection === 'agent_studio' && (
             <div className="flex-1 flex flex-col lg:flex-row h-full overflow-hidden">
-              {/* Left: Dedicated Source Selection Panel */}
               <div className="w-full lg:w-96 xl:w-[420px] h-full border-r border-[var(--border-subtle)] flex flex-col shrink-0">
                 <AgentStudioSourceSelector
                   sources={activeNotebook?.sources || []}
@@ -1311,81 +1400,30 @@ export default function BrainnoteApp() {
                   onToggleSource={handleToggleSource}
                   onSelectAll={handleSelectAllSources}
                   onDeselectAll={handleDeselectAllSources}
-                  onOpenAddSource={() => handleOpenAddSource('document')}
+                  onOpenAddSource={() => setCurrentSection('capture_import')}
                   enableWebResearch={enableWebResearch}
                   onToggleWebResearch={setEnableWebResearch}
                 />
               </div>
-
-              {/* Right: Agent Reasoning & Generation Canvas */}
               <div className="flex-1 h-full flex flex-col overflow-hidden bg-[var(--bg-panel)]">
-                <div className="h-10 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-panel-header)] flex items-center justify-between text-xs shrink-0">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="font-semibold text-[var(--text-primary)]">Agent Studio Reasoning Canvas</span>
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] font-medium">
-                    Strict Grounding: {activeNotebook?.selectedSourceIds.length || 0} source(s) selected
-                  </div>
-                </div>
-
-                <div className="flex-1 overflow-hidden">
-                  <ChatStudioView
-                    notebookTitle={activeNotebook?.title || 'Agent Studio Knowledge Workspace'}
-                    messages={activeNotebook?.conversation || []}
-                    sources={activeNotebook?.sources || []}
-                    selectedSourceIds={activeNotebook?.selectedSourceIds || []}
-                    activePersona={activeNotebook?.persona || 'default'}
-                    customInstructions={activeNotebook?.customInstructions}
-                    onSendMessage={handleSendMessage}
-                    onSaveAsNote={handleSaveAsNote}
-                    onSelectPersona={handleSelectPersona}
-                    onToggleSource={handleToggleSource}
-                    onSelectAllSources={handleSelectAllSources}
-                    onDeselectAllSources={handleDeselectAllSources}
-                    isGenerating={isGeneratingChat}
-                  />
-                </div>
+                <ChatStudioView
+                  notebookTitle={activeNotebook?.title || 'AI Chat Studio'}
+                  messages={activeNotebook?.conversation || []}
+                  sources={activeNotebook?.sources || []}
+                  selectedSourceIds={activeNotebook?.selectedSourceIds || []}
+                  activePersona={activeNotebook?.persona || 'default'}
+                  customInstructions={activeNotebook?.customInstructions}
+                  onSendMessage={handleSendMessage}
+                  onSaveAsNote={handleSaveAsNote}
+                  onSaveAsArtifact={handleSaveChatAsArtifact}
+                  onSelectPersona={handleSelectPersona}
+                  onToggleSource={handleToggleSource}
+                  onSelectAllSources={handleSelectAllSources}
+                  onDeselectAllSources={handleDeselectAllSources}
+                  isGenerating={isGeneratingChat}
+                />
               </div>
             </div>
-          )}
-
-          {currentSection === 'research_visualization' && (
-            <CreationStudioView
-              artifacts={activeNotebook?.artifacts || []}
-              selectedSourceIds={activeNotebook?.selectedSourceIds || []}
-              sources={activeNotebook?.sources || []}
-              activeNotebookTitle={activeNotebook?.title || 'Notebook'}
-              onGenerateTool={handleGenerateStudioTool}
-              onDeleteArtifact={handleDeleteArtifact}
-              onSaveArtifact={handleSaveArtifact}
-              onSaveAsNote={handleSaveArtifactAsNote}
-              onShowToast={showToast}
-              isGenerating={isGeneratingStudio}
-              generatingToolId={generatingToolId}
-              viewerArtifactId={globalViewerArtifactId}
-              onCloseViewer={() => setGlobalViewerArtifactId(null)}
-              onOpenArtifact={(id) => setGlobalViewerArtifactId(id)}
-            />
-          )}
-
-          {currentSection === 'retention' && (
-            <StorageRetentionView
-              notebooks={notebooks}
-              usage={currentDataset.usage}
-              currentRetentionPolicy={retentionPolicy}
-              onChangePolicy={(p) => {
-                setRetentionPolicy(p);
-                showToast(`Retention policy updated to ${p === -1 ? 'Indefinite' : `${p} days`}.`);
-              }}
-              onTogglePermanent={handleTogglePermanent}
-              onExtendRetention={handleExtendRetention}
-              onMoveToTrash={handleMoveToTrash}
-              onRestoreFromTrash={handleRestoreFromTrash}
-              onPurgeTrash={handlePurgeTrash}
-              onShowToast={showToast}
-              activeTenantId={activeTenantId}
-            />
           )}
         </main>
       </div>

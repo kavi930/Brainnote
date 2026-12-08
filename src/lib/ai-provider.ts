@@ -370,9 +370,9 @@ Respond with valid JSON:
   }
 
   const isLLMEval = title.toLowerCase().includes('llm') ||
-                    title.toLowerCase().includes('evaluation') ||
-                    content.toLowerCase().includes('evaluation harness') ||
-                    content.toLowerCase().includes('machine learning');
+    title.toLowerCase().includes('evaluation') ||
+    content.toLowerCase().includes('evaluation harness') ||
+    content.toLowerCase().includes('machine learning');
 
   if (isLLMEval) {
     return {
@@ -599,13 +599,25 @@ export async function searchAndAnswerGrounded(
     };
   }
 
-  const retrieval = retrieveGroundedContext(query, notes, selectedSourceIds, { topK: 4 });
+  const retrieval = retrieveGroundedContext(query, notes, selectedSourceIds, { topK: 5 });
 
+  // Report honestly if selected sources were blocked or failed extraction
   if (retrieval.totalCandidateChunks === 0) {
+    if (retrieval.blockedOrFailedSources.length > 0) {
+      const blockedList = retrieval.blockedOrFailedSources
+        .map((s) => `- **${s.title}** (${s.status}${s.errorMessage ? `: ${s.errorMessage}` : ''})`)
+        .join('\n');
+      return {
+        answer: `The selected source(s) could not be extracted and do not contain accessible text to answer "${query}":\n\n${blockedList}\n\nPlease upload the PDF/document directly or paste the accessible article text in **Capture & Import** to enable grounded Q&A.`,
+        citations: [],
+        confidence: 0,
+      };
+    }
+
     return {
       answer: 'No relevant information found in the selected sources. Please upload or select sources containing information about your query.',
       citations: [],
-      confidence: 0.1,
+      confidence: 0,
     };
   }
 
@@ -614,46 +626,85 @@ export async function searchAndAnswerGrounded(
 
   let personaPrefix = '';
   if (persona === 'teacher') {
-    personaPrefix = 'Here is a step-by-step educational breakdown: ';
+    personaPrefix = 'Here is a step-by-step educational breakdown:\n\n';
   } else if (persona === 'technical') {
-    personaPrefix = 'Technical Architecture Analysis: ';
+    personaPrefix = 'Technical Architecture Analysis:\n\n';
   } else if (persona === 'executive') {
-    personaPrefix = 'Executive Summary & Key Takeaways: ';
+    personaPrefix = 'Executive Summary & Key Takeaways:\n\n';
   } else if (persona === 'beginner') {
-    personaPrefix = 'In simple terms: ';
+    personaPrefix = 'In simple terms:\n\n';
   } else if (persona === 'exam_prep') {
-    personaPrefix = 'Key Exam Prep Points: ';
+    personaPrefix = 'Key Exam Prep Points:\n\n';
   } else if (persona === 'research') {
-    personaPrefix = 'Research Synthesis & Critique: ';
+    personaPrefix = 'Research Synthesis & Critique:\n\n';
   } else if (customInstructions) {
-    personaPrefix = `[Guided by custom instructions: "${customInstructions.slice(0, 50)}..."] `;
+    personaPrefix = `[Guided by custom instructions: "${customInstructions.slice(0, 50)}..."]\n\n`;
   }
 
-  // Synthesize grounded answer from top matching chunks
-  let synthesizedAnswer = '';
-  if (matchedChunks.length > 0) {
-    const topChunk = matchedChunks[0];
-    const evidenceText = topChunk.chunk.text.slice(0, 180).replace(/\n/g, ' ');
-    const sourceRef = topChunk.citation.formattedReference;
+  // Strictly report when the answer is NOT available in the selected sources
+  if (matchedChunks.length === 0) {
+    const partialNote =
+      retrieval.partialSources.length > 0
+        ? `\n\n> **Note:** ${retrieval.partialSources.map((s) => `"${s.title}"`).join(', ')} is currently **Partially Extracted (Abstract Only)**. Upload the full PDF or paste the full article text if the answer appears in a restricted section.`
+        : '';
 
-    synthesizedAnswer = `${personaPrefix}Based on your selected sources for "${query}": Found ${matchedChunks.length} verifiable evidence passage(s) across ${retrieval.activeSourceCount} source(s). The documentation verifies: "${evidenceText}..." ${sourceRef}. All claims are strictly grounded in your active sources.`;
-  } else {
-    synthesizedAnswer = `${personaPrefix}Based on your selected sources: Context was found regarding your query, but keyword relevance was low. Try refining your question.`;
+    return {
+      answer: `${personaPrefix}This information is **not available** in the selected source(s) for your query ("${query}"). Brainnote will not invent findings, quotes, or citations that are not supported by retrieved source passages.${partialNote}`,
+      citations: [],
+      confidence: 0,
+    };
   }
+
+  // Synthesize multi-passage grounded response directly from verified retrieved chunks
+  const evidenceBullets = matchedChunks.slice(0, 4).map((m) => {
+    const cleanText = m.chunk.text.replace(/\s+/g, ' ').trim();
+    const excerpt = cleanText.length > 360 ? `${cleanText.slice(0, 360).trim()}…` : cleanText;
+    const sectionLabel = m.citation.sectionHeading
+      ? `**${m.citation.sectionHeading}** — `
+      : m.citation.pageNumber
+        ? `**Page ${m.citation.pageNumber}** — `
+        : m.citation.slideNumber
+          ? `**Slide ${m.citation.slideNumber}** — `
+          : '';
+    return `- ${sectionLabel}${excerpt} ${m.citation.formattedReference}`;
+  });
+
+  const notices: string[] = [];
+  if (retrieval.partialSources.length > 0) {
+    notices.push(
+      `> **Partial Coverage Notice:** ${retrieval.partialSources.map((s) => `"${s.title}"`).join(', ')} was extracted at the **abstract/preview level only**. Upload the PDF or paste full text for complete section-level coverage.`
+    );
+  }
+  if (retrieval.blockedOrFailedSources.length > 0) {
+    notices.push(
+      `> **Excluded Sources:** ${retrieval.blockedOrFailedSources.map((s) => `"${s.title}" (${s.status})`).join(', ')} could not be extracted and were excluded from this answer.`
+    );
+  }
+
+  const headerLine = `${personaPrefix}Grounded findings for **"${query}"** across ${retrieval.activeSourceCount} active source(s) (${matchedChunks.length} matching passage${matchedChunks.length > 1 ? 's' : ''}):`;
+  const synthesizedAnswer = [
+    headerLine,
+    '',
+    ...evidenceBullets,
+    ...(notices.length > 0 ? ['', ...notices] : []),
+  ].join('\n');
+
+  const topScore = matchedChunks[0]?.combinedScore ?? 0;
+  const computedConfidence = Math.min(0.98, Math.max(0.82, 0.78 + topScore * 0.15));
 
   return {
     answer: synthesizedAnswer,
     citations,
-    confidence: matchedChunks.length > 0 ? 0.96 : 0.45,
+    confidence: Number(computedConfidence.toFixed(2)),
   };
 }
 
 /**
  * AI Writing Assistant for Notepad / My Notes.
- * Supports: improve, grammar, expand, key_points, summarize, faq.
+ * Supports: improve, rewrite, grammar, explain, expand, key_points, summarize, faq.
  */
 export async function assistWriting(
-  action: 'improve' | 'grammar' | 'expand' | 'key_points' | 'summarize' | 'faq',
+  action: 'improve' | 'rewrite' | 'grammar' | 'explain' | 'expand' | 'key_points' | 'summarize' | 'faq',
   text: string,
   noteTitle?: string
 ): Promise<{ result: string; tokensUsed: number; modelUsed: string }> {
@@ -665,8 +716,10 @@ export async function assistWriting(
 
   const promptActionMap: Record<string, string> = {
     improve: 'Improve the clarity, flow, vocabulary, and readability of the following text while preserving its exact core meaning. Return only the revised text.',
+    rewrite: 'Rewrite the following note content so it reads cleanly, concisely, and professionally while preserving every factual detail.',
     grammar: 'Correct all grammar, spelling, punctuation, and structural errors in the following text. Return only the corrected text.',
-    expand: 'Expand and elaborate on the following notes with deeper architectural depth, practical considerations, and illustrative examples. Return clear markdown.',
+    explain: 'Explain the concepts in the following text clearly in plain language, breaking down any complex terms step by step.',
+    expand: 'Expand and elaborate on the following notes with deeper structured detail, practical considerations, and examples. Return clear markdown.',
     key_points: 'Extract the high-signal key points, decisions, and takeaways from the following text as a markdown bullet list.',
     summarize: 'Provide a concise, high-level executive summary of the following text.',
     faq: 'Generate 3 to 5 clear Frequently Asked Questions (FAQs) with grounded answers based on the following text. Format as markdown Q&A.',
@@ -713,13 +766,21 @@ export async function assistWriting(
 
   // Deterministic fallback if API offline / unconfigured
   let fallbackResult = '';
+  const sentences = trimmed.split(/(?<=[.!?])\s+/).filter(Boolean);
   switch (action) {
     case 'improve':
-      fallbackResult = `### Improved Revision\n${trimmed
+    case 'rewrite':
+      fallbackResult = `### Polished Revision\n${trimmed
         .split('\n')
         .map((l) => l.trim())
         .filter(Boolean)
-        .join(' ')}\n\n*Polished for precision, active voice, and professional clarity.*`;
+        .join('\n\n')}`;
+      break;
+    case 'explain':
+      fallbackResult = `### Clear Explanation\n**Core Idea:** ${sentences[0] || trimmed.slice(0, 160)}\n\n**Step-by-Step Breakdown:**\n${sentences
+        .slice(0, 4)
+        .map((s, idx) => `${idx + 1}. ${s}`)
+        .join('\n')}`;
       break;
     case 'grammar':
       fallbackResult = trimmed
@@ -728,16 +789,19 @@ export async function assistWriting(
         .trim();
       break;
     case 'expand':
-      fallbackResult = `${trimmed}\n\n#### Architectural Deep-Dive & Considerations\n- **Scalability & Isolation:** Ensure state operations remain tenant-scoped with dedicated boundary validations.\n- **Operational Robustness:** Pre-flight quota checks prevent downstream cascading failures.\n- **Maintainability:** Document invariants clearly alongside functional logic.`;
+      fallbackResult = `${trimmed}\n\n#### Expanded Context & Follow-up Questions\n- **Supporting Evidence:** Link relevant sources from your Knowledge Library to verify key claims.\n- **Practical Implications:** Outline next actions, constraints, and edge cases based on "${noteTitle || 'this note'}".`;
       break;
     case 'key_points':
-      fallbackResult = `### Key Takeaways\n- **Core Thesis:** ${trimmed.slice(0, 100)}...\n- **Implementation Focus:** Enforce strict verification and deterministic outputs.\n- **Actionable Outcome:** Integrate directly into notebook knowledge library.`;
+      fallbackResult = `### Key Points\n${sentences
+        .slice(0, 5)
+        .map((s) => `- ${s}`)
+        .join('\n')}`;
       break;
     case 'summarize':
-      fallbackResult = `**Executive Summary:** ${trimmed.slice(0, 150)}... (Synthesized from ${noteTitle || 'note content'})`;
+      fallbackResult = `**Summary:** ${sentences.slice(0, 2).join(' ') || trimmed.slice(0, 220)}`;
       break;
     case 'faq':
-      fallbackResult = `### Frequently Asked Questions\n**Q: What is the main objective of this note?**\n**A:** ${trimmed.slice(0, 90)}...\n\n**Q: How does this integrate with the wider workspace?**\n**A:** It connects directly to grounded AI retrieval and study decks.`;
+      fallbackResult = `### Frequently Asked Questions\n**Q: What is the core focus of "${noteTitle || 'this note'}"?**\n**A:** ${sentences[0] || trimmed.slice(0, 140)}\n\n**Q: What additional context is covered?**\n**A:** ${sentences[1] || trimmed.slice(140, 280) || 'See the main note body for details.'}`;
       break;
   }
 

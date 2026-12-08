@@ -25,6 +25,8 @@ import {
   Sparkles
 } from 'lucide-react';
 import { NoteSource, SourceType, Notebook } from '@/types';
+import { SourceStatusBadge } from '@/components/ui/SourceStatusBadge';
+import { normalizeSourceStatus } from '@/lib/source-status';
 
 interface KnowledgeLibraryViewProps {
   notebooks: Notebook[];
@@ -81,8 +83,8 @@ export const KnowledgeLibraryView: React.FC<KnowledgeLibraryViewProps> = ({
         if (typeFilter === 'web' && src.sourceType !== 'web') return false;
         if (typeFilter === 'youtube' && src.sourceType !== 'youtube') return false;
       }
-      // 3. Status filter
-      if (statusFilter !== 'all' && src.processingStatus !== statusFilter) {
+      // 3. Status filter (supports all 6 canonical Stage 3.5 states)
+      if (statusFilter !== 'all' && normalizeSourceStatus(src.processingStatus) !== statusFilter) {
         return false;
       }
       // 4. Text search
@@ -118,31 +120,8 @@ export const KnowledgeLibraryView: React.FC<KnowledgeLibraryViewProps> = ({
     }
   };
 
-  const getStatusBadge = (status: NoteSource['processingStatus']) => {
-    switch (status) {
-      case 'completed':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 size={11} />
-            Ready
-          </span>
-        );
-      case 'processing':
-      case 'pending':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
-            <Clock size={11} className="animate-spin" />
-            Indexing
-          </span>
-        );
-      case 'failed':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-            <AlertCircle size={11} />
-            Failed
-          </span>
-        );
-    }
+  const getStatusBadge = (status: NoteSource['processingStatus'], extractionLevel?: NoteSource['extractionLevel']) => {
+    return <SourceStatusBadge status={status} extractionLevel={extractionLevel} compact />;
   };
 
   return (
@@ -216,8 +195,11 @@ export const KnowledgeLibraryView: React.FC<KnowledgeLibraryViewProps> = ({
             className="px-2.5 py-1.5 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
           >
             <option value="all">All Statuses</option>
-            <option value="completed">Ready</option>
-            <option value="processing">Indexing</option>
+            <option value="ready">Ready</option>
+            <option value="partially_extracted">Partially Extracted</option>
+            <option value="extracting">Extracting</option>
+            <option value="pending">Pending</option>
+            <option value="blocked">Blocked</option>
             <option value="failed">Failed</option>
           </select>
         </div>
@@ -382,14 +364,40 @@ export const KnowledgeLibraryView: React.FC<KnowledgeLibraryViewProps> = ({
                   <span className="font-semibold text-[var(--text-primary)] uppercase">{previewSource.sourceType}</span>
                 </div>
                 <div>
-                  <span className="text-[var(--text-muted)] block">Status</span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400 capitalize">{previewSource.processingStatus}</span>
+                  <span className="text-[var(--text-muted)] block mb-0.5">Validation Status</span>
+                  <SourceStatusBadge
+                    status={previewSource.processingStatus}
+                    extractionLevel={previewSource.extractionLevel || (previewSource.metadata?.extractionLevel as string | undefined)}
+                    showCoverage
+                    compact
+                  />
                 </div>
                 <div>
                   <span className="text-[var(--text-muted)] block">Date Ingested</span>
                   <span className="font-semibold text-[var(--text-primary)]">{new Date(previewSource.createdAt).toLocaleDateString()}</span>
                 </div>
               </div>
+
+              {previewSource.metadata && (
+                <div className="flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
+                  {Array.isArray(previewSource.metadata.authors) && (previewSource.metadata.authors as string[]).length > 0 && (
+                    <span>
+                      <strong className="text-[var(--text-primary)]">Authors:</strong>{' '}
+                      {(previewSource.metadata.authors as string[]).slice(0, 6).join(', ')}
+                    </span>
+                  )}
+                  {typeof previewSource.metadata.journal === 'string' && (
+                    <span>
+                      <strong className="text-[var(--text-primary)]">Publisher:</strong> {previewSource.metadata.journal}
+                    </span>
+                  )}
+                  {typeof previewSource.metadata.doi === 'string' && (
+                    <span>
+                      <strong className="text-[var(--text-primary)]">DOI:</strong> {previewSource.metadata.doi}
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div>
                 <h4 className="font-bold text-xs uppercase tracking-wider text-[var(--text-muted)] mb-1.5">

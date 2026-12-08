@@ -2,7 +2,7 @@
 // Brainnote AI — Source Ingestion Adapters & Data Types (Phase 3)
 // ==============================================================================
 
-import { SourceType, SourceProcessingStatus, CitationAnchor, AIArtifact } from '@/types';
+import { SourceType, SourceProcessingStatus, SourceExtractionLevel, CitationAnchor, AIArtifact } from '@/types';
 
 export interface IngestionRequest {
   tenantId: string;
@@ -26,6 +26,8 @@ export interface TextChunk {
   sourceId: string;
   sourceTitle: string;
   sourceType: SourceType;
+  sourceUrl?: string;
+  sectionHeading?: string;
   chunkIndex: number;
   text: string;
   pageNumber?: number;
@@ -44,6 +46,7 @@ export interface IngestionResult {
   title: string;
   sourceUrl?: string;
   processingStatus: SourceProcessingStatus;
+  extractionLevel?: SourceExtractionLevel;
   jobId?: string; // For async background processing of large files
   isAsync: boolean;
   isDuplicate?: boolean;
@@ -70,6 +73,8 @@ export type IngestionErrorCode =
   | 'FILE_TOO_LARGE'
   | 'UNSUPPORTED_MIME_TYPE'
   | 'EXTRACTION_FAILED'
+  | 'SOURCE_BLOCKED'
+  | 'INSUFFICIENT_CONTENT'
   | 'MEETING_CONSENT_REQUIRED'
   | 'RATE_LIMITED'
   | 'PROMPT_INJECTION_DETECTED'

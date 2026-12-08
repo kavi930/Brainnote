@@ -74,97 +74,17 @@ export const LearningReviewView: React.FC<LearningReviewViewProps> = ({
   const interviewArtifact = currentArtifacts.find((a) => a.artifactType === 'interview_qa');
   const studyGuideArtifacts = currentArtifacts.filter((a) => a.artifactType === 'study_guide');
 
-  // Normalized Flashcards
-  const flashcards: Flashcard[] = flashcardArtifact?.content?.flashcards || [
-    {
-      front: 'What is the primary benefit of Row-Level Security in multi-tenant SaaS?',
-      back: 'It enforces data isolation at the PostgreSQL database engine layer using tenant_id session contexts, preventing unauthorized cross-tenant data leakage even with buggy query code.',
-    },
-    {
-      front: 'How does hybrid BM25 and vector search reduce LLM hallucination?',
-      back: 'BM25 ensures exact keyword and entity match recall, while dense embeddings capture semantic meaning. Together, they provide verifiable evidence chunks cited directly in the answer.',
-    },
-    {
-      front: 'Why are stateless PostgREST connections optimal for Next.js serverless functions?',
-      back: 'Stateless HTTPS PostgREST eliminates traditional TCP connection pooling exhaustion on high-concurrency Vercel serverless cold starts.',
-    },
-  ];
+  // Grounded learning artifacts only (no dummy fallback content)
+  const flashcards: Flashcard[] = flashcardArtifact?.content?.flashcards || [];
 
-  // Normalized Quiz Questions
-  const quizQuestions: QuizQuestion[] = quizArtifact?.content?.quiz?.questions || [
-    {
-      id: 'qz-1',
-      question: 'Which HTTP header or session parameter securely guarantees tenant isolation in Brainnote API routes?',
-      options: [
-        'A user-supplied tenant ID query parameter without verification',
-        'Cryptographically verified JWT session claims mapped to tenant_id',
-        'A public cookie named x-tenant',
-        'Client-side localStorage identifier',
-      ],
-      correctOptionIndex: 1,
-      explanation: 'Tenant boundaries must always be derived from verified server-side session credentials or signed JWT claims to prevent tenant spoofing.',
-    },
-    {
-      id: 'qz-2',
-      question: 'What occurs when a source file exceeds 50MB during ingestion?',
-      options: [
-        'The backend crashes with out-of-memory exception',
-        'The system returns FILE_TOO_LARGE with actionable splitting suggestions',
-        'It is uploaded without chunking or search indexing',
-        'It is silently truncated to the first 500 characters',
-      ],
-      correctOptionIndex: 1,
-      explanation: 'Brainnote applies pre-flight size limits (50MB) and returns structured error codes with remediation advice.',
-    },
-    {
-      id: 'qz-3',
-      question: 'How are slide references anchored in PowerPoint (.pptx) ingestion?',
-      options: [
-        'They are assigned arbitrary continuous line numbers',
-        'Each slide receives dedicated [Slide X] anchors and slideNumber metadata',
-        'Slide numbers are discarded during sanitization',
-        'Slides are grouped by color palette',
-      ],
-      correctOptionIndex: 1,
-      explanation: 'Stage 3B introduces granular [Slide X] reference markers mapped to CitationAnchor.slideNumber.',
-    },
-  ];
+  const quizQuestions: QuizQuestion[] =
+    quizArtifact?.content?.quiz?.questions ||
+    (Array.isArray(quizArtifact?.content?.questions) ? (quizArtifact.content.questions as QuizQuestion[]) : []);
 
-  // Normalized Interview Questions
-  const interviewQuestions: InterviewQuestion[] = interviewArtifact?.content?.interviewQA?.questions || [
-    {
-      id: 'iq-1',
-      question: 'Design a real-time multi-tenant Retrieval Augmented Generation (RAG) system with strict tenant data privacy.',
-      difficulty: 'Senior',
-      category: 'System Design',
-      answer: 'A production multi-tenant RAG pipeline requires: 1) Tenant-scoped embeddings in vector storage (pgvector with metadata filters or separate schemas), 2) Pre-filtering candidate chunks by tenant_id before hybrid BM25 ranker, 3) Token quota metering before calling LLM APIs, and 4) Complete evidence citation tracking to source documents.',
-      keyCriteria: [
-        'Explicit tenant isolation in both vector search and document chunk storage',
-        'Hybrid retrieval (Dense + Sparse) to balance keyword precision and semantics',
-        'Graceful rate limiting and subscription tier enforcement',
-      ],
-      followUpQuestions: [
-        'How would you handle document updates and cache invalidation when a user re-uploads an edited PDF?',
-        'What strategies would you employ if a tenant exceeds their monthly LLM token allowance mid-query?',
-      ],
-    },
-    {
-      id: 'iq-2',
-      question: 'How do you guarantee serverless database connection safety on platforms like Vercel with PostgreSQL?',
-      difficulty: 'Mid-Level',
-      category: 'Coding & Architecture',
-      answer: 'Traditional connection pools like pg-pool or Prisma crash under high serverless concurrency because each lambda spawn creates dedicated TCP sockets. The solution is utilizing stateless HTTP/PostgREST APIs (like Supabase PostgREST) or dedicated external connection poolers (like PgBouncer or Supabase Supavisor) with transaction-mode pooling.',
-      keyCriteria: [
-        'Understanding of serverless execution lifecycles and ephemeral lambdas',
-        'Distinction between session pooling and transaction pooling',
-      ],
-      followUpQuestions: [
-        'What are the latency trade-offs between HTTP PostgREST vs persistent TCP pooling?',
-      ],
-    },
-  ];
+  const interviewQuestions: InterviewQuestion[] =
+    interviewArtifact?.content?.interviewQA?.questions || [];
 
-  const currentCard = flashcards[activeCardIndex] || flashcards[0];
+  const currentCard = flashcards[activeCardIndex] || flashcards[0] || null;
 
   const handleNextCard = () => {
     setIsFlipped(false);
@@ -266,6 +186,7 @@ export const LearningReviewView: React.FC<LearningReviewViewProps> = ({
 
       {/* TAB A: FLASHCARDS */}
       {activeTab === 'flashcards' && (
+        flashcards.length > 0 && currentCard ? (
         <div className="space-y-4 max-w-2xl mx-auto">
           {/* Progress Header */}
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
@@ -358,6 +279,23 @@ export const LearningReviewView: React.FC<LearningReviewViewProps> = ({
             </button>
           </div>
         </div>
+        ) : (
+          <div className="max-w-xl mx-auto text-center py-12 px-6 rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)] space-y-3">
+            <Layers size={28} className="mx-auto text-[var(--text-muted)] opacity-50" />
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">No flashcards generated for this notebook yet</h3>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Generate an active recall deck strictly from your selected sources in &ldquo;{activeNotebook?.title || 'this notebook'}&rdquo;.
+            </p>
+            <button
+              onClick={() => onGenerateTool('flashcards')}
+              disabled={isGenerating}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-xs font-semibold"
+            >
+              <Sparkles size={13} />
+              <span>{isGenerating ? 'Generating...' : 'Generate Flashcards Deck'}</span>
+            </button>
+          </div>
+        )
       )}
 
       {/* TAB B: QUIZ */}
@@ -384,7 +322,23 @@ export const LearningReviewView: React.FC<LearningReviewViewProps> = ({
           </div>
 
           <div className="space-y-4">
-            {quizQuestions.map((q, qIdx) => {
+            {quizQuestions.length === 0 ? (
+              <div className="text-center py-12 px-6 rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)] space-y-3">
+                <BrainCircuit size={28} className="mx-auto text-[var(--text-muted)] opacity-50" />
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">No practice quiz generated yet</h3>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Generate multiple-choice questions grounded directly in your active notebook&apos;s sources.
+                </p>
+                <button
+                  onClick={() => onGenerateTool('quiz')}
+                  disabled={isGenerating}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-xs font-semibold"
+                >
+                  <Sparkles size={13} />
+                  <span>{isGenerating ? 'Generating...' : 'Generate Practice Quiz'}</span>
+                </button>
+              </div>
+            ) : quizQuestions.map((q, qIdx) => {
               const selectedOpt = quizSelections[qIdx];
               const isAnswered = typeof selectedOpt === 'number';
 

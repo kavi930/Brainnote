@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   Clock
 } from 'lucide-react';
-import { SourceType, AIArtifact } from '@/types';
+import { SourceType, AIArtifact, NoteSource, Note } from '@/types';
 
 interface IngestSourceModalProps {
   isOpen: boolean;
@@ -25,7 +25,9 @@ interface IngestSourceModalProps {
     urlOrFile: string,
     initialNoteContent: string,
     artifacts?: AIArtifact[],
-    createdNoteId?: string
+    createdNoteId?: string,
+    serverSource?: NoteSource,
+    serverNote?: Note
   ) => void;
   initialTab?: SourceType;
 }
@@ -174,9 +176,18 @@ export const IngestSourceModal: React.FC<IngestSourceModalProps> = ({
 
       setTimeout(() => {
         setIsProcessing(false);
-        onIngestComplete(type, payloadTitle, payloadUrl || selectedFileName || 'File Upload', data.initialMarkdown, data.artifacts, data.noteId);
+        onIngestComplete(
+          type,
+          data.source?.title || payloadTitle,
+          payloadUrl || selectedFileName || 'File Upload',
+          data.initialMarkdown,
+          data.artifacts,
+          data.noteId,
+          data.source,
+          data.note
+        );
         handleClose();
-      }, 700);
+      }, 450);
     } catch {
       setIsProcessing(false);
       setErrorMessage('Failed to connect to ingestion service.');

@@ -3,11 +3,14 @@
 import React from 'react';
 import {
   Home,
+  UploadCloud,
   BookOpen,
   MessageSquare,
+  FileText,
   Sparkles,
   GraduationCap,
   Mic,
+  Network,
   Settings as SettingsIcon,
   Plus,
   ChevronLeft,
@@ -15,14 +18,7 @@ import {
   BookMarked,
   Crown,
   ChevronDown,
-  FileText,
-  Bot,
-  Network,
-  User as UserIcon,
-  HardDrive,
   LogOut,
-  Compass,
-  Layers
 } from 'lucide-react';
 import { PrimaryNavSection, Notebook } from '@/types';
 import { ThemeToggle } from '../workspace/ThemeToggle';
@@ -70,78 +66,65 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const [isNotebookMenuOpen, setIsNotebookMenuOpen] = React.useState(false);
 
-  // Group 1: WORKSPACE
-  const workspaceItems: { section: PrimaryNavSection; label: string; icon: React.ReactNode; badge?: string | number }[] = [
-    { section: 'home', label: 'Home', icon: <Home size={16} /> },
-    { section: 'my_research', label: 'My Research', icon: <Compass size={16} /> },
-    { section: 'my_notes', label: 'My Notes', icon: <FileText size={16} />, badge: notesCount },
-    { section: 'library', label: 'Research Library', icon: <BookOpen size={16} />, badge: totalSourcesCount },
-    { section: 'ai_chat', label: 'AI Chat Studio', icon: <MessageSquare size={16} /> },
-    { section: 'agent_studio', label: 'Agent Studio', icon: <Bot size={16} /> },
-  ];
-
-  // Group 2: AI TOOLS
-  const aiToolItems: { section: PrimaryNavSection; label: string; icon: React.ReactNode }[] = [
+  // Coherent 10-section primary navigation architecture (Stage 3.5)
+  const primaryNavItems: {
+    section: PrimaryNavSection;
+    matchSections?: PrimaryNavSection[];
+    label: string;
+    icon: React.ReactNode;
+    badge?: string | number;
+  }[] = [
+    { section: 'home', label: 'Home Dashboard', icon: <Home size={16} /> },
+    { section: 'capture_import', label: 'Capture & Import', icon: <UploadCloud size={16} /> },
+    {
+      section: 'library',
+      matchSections: ['library', 'my_research', 'web_sources', 'documents', 'videos'],
+      label: 'Knowledge Library',
+      icon: <BookOpen size={16} />,
+      badge: totalSourcesCount,
+    },
+    {
+      section: 'ai_chat',
+      matchSections: ['ai_chat', 'agent_studio'],
+      label: 'AI Chat Studio',
+      icon: <MessageSquare size={16} />,
+    },
+    {
+      section: 'notepad',
+      matchSections: ['notepad', 'my_notes'],
+      label: 'Notepad',
+      icon: <FileText size={16} />,
+      badge: notesCount,
+    },
     { section: 'creation_studio', label: 'AI Creation Studio', icon: <Sparkles size={16} /> },
-    { section: 'learning_review', label: 'Learning & Active Recall', icon: <GraduationCap size={16} /> },
-    { section: 'research_visualization', label: 'Research & Visualization', icon: <Network size={16} /> },
+    {
+      section: 'learning_review',
+      matchSections: ['learning_review', 'study_tools', 'interview_prep'],
+      label: 'Learning & Review',
+      icon: <GraduationCap size={16} />,
+    },
     { section: 'meetings', label: 'Meeting Intelligence', icon: <Mic size={16} /> },
+    {
+      section: 'knowledge_connections',
+      matchSections: ['knowledge_connections', 'research_visualization'],
+      label: 'Knowledge Connections',
+      icon: <Network size={16} />,
+    },
+    {
+      section: 'settings',
+      matchSections: ['settings', 'profile', 'retention'],
+      label: 'Settings & Account',
+      icon: <SettingsIcon size={16} />,
+    },
   ];
-
-  // Group 3: ACCOUNT
-  const accountItems: { section: PrimaryNavSection; label: string; icon: React.ReactNode }[] = [
-    { section: 'profile', label: 'Profile', icon: <UserIcon size={16} /> },
-    { section: 'settings', label: 'Settings', icon: <SettingsIcon size={16} /> },
-    { section: 'retention', label: 'Storage & Retention', icon: <HardDrive size={16} /> },
-  ];
-
-  const renderNavButton = (
-    section: PrimaryNavSection,
-    label: string,
-    icon: React.ReactNode,
-    badge?: string | number
-  ) => {
-    const isActive = currentSection === section;
-    return (
-      <button
-        key={section}
-        onClick={() => onSelectSection(section)}
-        className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-          isActive
-            ? 'bg-[var(--accent-primary-light)] text-[var(--accent-primary)] font-bold'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]'
-        } ${isCollapsed ? 'justify-center px-0' : 'justify-between'}`}
-        title={isCollapsed ? label : undefined}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className={isActive ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'}>
-            {icon}
-          </span>
-          {!isCollapsed && <span className="truncate">{label}</span>}
-        </div>
-
-        {!isCollapsed && typeof badge !== 'undefined' && (
-          <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
-              isActive
-                ? 'bg-[var(--accent-primary)] text-white'
-                : 'bg-[var(--border-subtle)] text-[var(--text-muted)]'
-            }`}
-          >
-            {badge}
-          </span>
-        )}
-      </button>
-    );
-  };
 
   return (
     <aside
       className={`relative h-full flex flex-col bg-[var(--bg-panel)] border-r border-[var(--border-subtle)] transition-all duration-200 select-none z-30 shrink-0 ${
-        isCollapsed ? 'w-[68px]' : 'w-64 lg:w-72'
+        isCollapsed ? 'w-[68px]' : 'w-64 lg:w-68'
       }`}
     >
-      {/* 1. Header / Brand Identity */}
+      {/* 1. Brand Identity */}
       <div className="h-16 flex items-center justify-between px-3.5 border-b border-[var(--border-subtle)] shrink-0">
         {!isCollapsed ? (
           <div className="flex items-center gap-2.5 min-w-0">
@@ -170,7 +153,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           </div>
         )}
 
-        {/* Collapse toggle (desktop only) */}
         <button
           onClick={onToggleCollapse}
           className="hidden md:flex p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)] transition-colors"
@@ -180,23 +162,23 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         </button>
       </div>
 
-      {/* 2. Prominent Capture Action Button */}
+      {/* 2. Quick Capture Button */}
       <div className="p-3 shrink-0">
         <button
           onClick={onOpenCapture}
-          className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-semibold text-xs text-white bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.98] transition-all shadow-sm ${
+          className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-semibold text-xs text-white bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] transition-colors shadow-sm ${
             isCollapsed ? 'px-0' : ''
           }`}
-          title="Capture Source (URL, Document, YouTube, Audio)"
+          title="Quick Capture (URL, YouTube, PDF, Audio)"
         >
-          <Plus size={16} className="shrink-0" />
-          {!isCollapsed && <span>Capture Source</span>}
+          <Plus size={15} className="shrink-0" />
+          {!isCollapsed && <span>Quick Capture</span>}
         </button>
       </div>
 
       {/* 3. Active Notebook Switcher */}
       {!isCollapsed ? (
-        <div className="px-3 pb-2 shrink-0 relative">
+        <div className="px-3 pb-2.5 shrink-0 relative">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
             Active Notebook
           </div>
@@ -207,23 +189,19 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <BookMarked size={14} className="text-[var(--accent-primary)] shrink-0" />
               <span className="font-semibold text-[var(--text-primary)] truncate">
-                {activeNotebook?.title || 'Untitled Notebook'}
+                {activeNotebook?.title || 'All Workspace Sources'}
               </span>
             </div>
             <ChevronDown size={13} className="text-[var(--text-muted)] shrink-0" />
           </button>
 
-          {/* Notebook Dropdown */}
           {isNotebookMenuOpen && (
             <>
-              <div 
-                className="fixed inset-0 z-40" 
-                onClick={() => setIsNotebookMenuOpen(false)} 
-              />
+              <div className="fixed inset-0 z-40" onClick={() => setIsNotebookMenuOpen(false)} />
               <div className="absolute left-3 right-3 top-full mt-1 bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-xl shadow-lg z-50 p-1.5 max-h-60 overflow-y-auto">
                 <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--border-subtle)] mb-1">
                   <span className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
-                    All Notebooks ({notebooks.length})
+                    Notebooks ({notebooks.length})
                   </span>
                   <button
                     onClick={() => {
@@ -249,7 +227,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                     }`}
                   >
                     <span className="truncate">{nb.title}</span>
-                    <span className="text-[10px] text-[var(--text-muted)] ml-1">
+                    <span className="text-[10px] text-[var(--text-muted)] ml-1 shrink-0">
                       {nb.sources?.length || 0}
                     </span>
                   </button>
@@ -270,87 +248,89 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         </div>
       )}
 
-      {/* 4. Primary Navigation Items (Structured into 3 exact groups) */}
-      <nav className="flex-1 overflow-y-auto px-2 py-1 space-y-4">
-        {/* GROUP 1: WORKSPACE */}
-        <div className="space-y-0.5">
-          {!isCollapsed && (
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] px-2 py-1">
-              Workspace
-            </div>
-          )}
-          {workspaceItems.map((item) => renderNavButton(item.section, item.label, item.icon, item.badge))}
-        </div>
+      {/* 4. Primary 10-Section Navigation */}
+      <nav className="flex-1 overflow-y-auto px-2.5 py-1 space-y-0.5" aria-label="Primary Navigation">
+        {!isCollapsed && (
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] px-2 py-1">
+            Platform
+          </div>
+        )}
 
-        {/* GROUP 2: AI TOOLS */}
-        <div className="space-y-0.5">
-          {!isCollapsed && (
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] px-2 py-1">
-              AI Tools
-            </div>
-          )}
-          {aiToolItems.map((item) => renderNavButton(item.section, item.label, item.icon))}
-        </div>
+        {primaryNavItems.map((item) => {
+          const isActive = item.matchSections
+            ? item.matchSections.includes(currentSection)
+            : currentSection === item.section;
 
-        {/* GROUP 3: ACCOUNT */}
-        <div className="space-y-0.5">
-          {!isCollapsed && (
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] px-2 py-1">
-              Account
-            </div>
-          )}
-          {accountItems.map((item) => renderNavButton(item.section, item.label, item.icon))}
-          
-          {onLogout && (
+          return (
             <button
-              onClick={onLogout}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors ${
-                isCollapsed ? 'justify-center px-0' : 'justify-start'
-              }`}
-              title={isCollapsed ? 'Log out' : undefined}
+              key={item.section}
+              onClick={() => onSelectSection(item.section)}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                isActive
+                  ? 'bg-[var(--accent-primary-light)] text-[var(--accent-primary)] font-semibold'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-[var(--text-primary)]'
+              } ${isCollapsed ? 'justify-center px-0' : 'justify-between'}`}
+              title={isCollapsed ? item.label : undefined}
+              aria-current={isActive ? 'page' : undefined}
             >
-              <LogOut size={16} />
-              {!isCollapsed && <span>Log out</span>}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className={isActive ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'}>
+                  {item.icon}
+                </span>
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
+              </div>
+
+              {!isCollapsed && typeof item.badge !== 'undefined' && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                    isActive
+                      ? 'bg-[var(--accent-primary)] text-white'
+                      : 'bg-[var(--border-subtle)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
             </button>
-          )}
-        </div>
+          );
+        })}
       </nav>
 
-      {/* 5. Subscription Status & Trial Bar */}
+      {/* 5. Trial Bar */}
       {!isCollapsed && planTier === 'trial' && (
-        <div className="m-3 p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] shrink-0">
+        <div className="mx-3 my-2 p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] shrink-0">
           <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
             <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
               <Crown size={12} />
               Trial Mode
             </span>
             <span className="text-[10px] text-[var(--text-muted)] font-bold">
-              {trialDaysRemaining}d remaining
+              {trialDaysRemaining}d left
             </span>
           </div>
-          <div className="w-full bg-[var(--border-subtle)] h-1.5 rounded-full overflow-hidden mb-2">
-            <div 
-              className="bg-amber-500 h-full rounded-full transition-all"
+          <div className="w-full bg-[var(--border-subtle)] h-1.5 rounded-full overflow-hidden mb-1.5">
+            <div
+              className="bg-amber-500 h-full rounded-full"
               style={{ width: `${Math.max(10, Math.min(100, (trialDaysRemaining / 7) * 100))}%` }}
             />
           </div>
           <button
             onClick={onOpenBilling}
-            className="w-full py-1 text-center rounded text-[11px] font-bold text-[var(--accent-primary)] hover:bg-[var(--accent-primary-light)] transition-colors"
+            className="w-full py-1 text-center rounded text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-primary-light)] transition-colors"
           >
-            Upgrade Workspace &rarr;
+            Manage Plan &rarr;
           </button>
         </div>
       )}
 
-      {/* 6. Settings & Profile Footer */}
+      {/* 6. Account Footer */}
       <div className="p-2.5 border-t border-[var(--border-subtle)] shrink-0 flex items-center justify-between gap-1">
         {!isCollapsed ? (
           <>
-            <div 
-              className="flex items-center gap-2 min-w-0 cursor-pointer hover:opacity-80 transition-opacity"
-              onClick={() => onSelectSection('profile')}
-              title="View Profile"
+            <button
+              onClick={onOpenSettings}
+              className="flex items-center gap-2 min-w-0 text-left hover:opacity-85 transition-opacity"
+              title="Open Settings & Account"
             >
               <div className="w-7 h-7 rounded-full bg-[var(--accent-primary-light)] text-[var(--accent-primary)] font-bold text-xs flex items-center justify-center shrink-0">
                 {userName.charAt(0)}
@@ -363,17 +343,19 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   {tenantName}
                 </div>
               </div>
-            </div>
+            </button>
 
             <div className="flex items-center gap-1 shrink-0">
               <ThemeToggle />
-              <button
-                onClick={onOpenSettings}
-                className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)] transition-colors"
-                title="Settings & Retention"
-              >
-                <SettingsIcon size={16} />
-              </button>
+              {onLogout && (
+                <button
+                  onClick={onLogout}
+                  className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                  title="Log out"
+                >
+                  <LogOut size={15} />
+                </button>
+              )}
             </div>
           </>
         ) : (
@@ -382,7 +364,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <button
               onClick={onOpenSettings}
               className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)] transition-colors"
-              title="Settings & Retention"
+              title="Settings & Account"
             >
               <SettingsIcon size={16} />
             </button>

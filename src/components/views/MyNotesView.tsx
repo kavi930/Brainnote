@@ -49,7 +49,8 @@ import {
   FileDown,
   Archive,
   FolderSymlink,
-  Check
+  Check,
+  Table2
 } from 'lucide-react';
 import { Note, NoteSource, Notebook, Tag, Folder } from '@/types';
 import { RichDocumentContent } from '@/components/document/RichDocumentContent';
@@ -112,6 +113,7 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
   const [viewMode, setViewMode] = useState<'document' | 'editor'>('document');
   const [isMoveOpen, setIsMoveOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [noteScope, setNoteScope] = useState<'all' | 'personal' | 'source_linked'>('all');
 
   // Editor State
   const [activeTitle, setActiveTitle] = useState('');
@@ -262,14 +264,16 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
     }, 0);
   };
 
-  // Create Blank Note
+  // Create Blank Personal Note
   const handleCreateBlankNote = () => {
-    const newId = `note-${Date.now()}`;
+    const newId = `note-personal-${Date.now()}`;
     const newNote: Note = {
       id: newId,
       tenantId: activeTenantId,
       userId: currentNote?.userId || 'user-default',
-      title: 'Untitled Note',
+      noteKind: 'personal',
+      linkedNotebookId: activeNotebook?.id,
+      title: 'Untitled Personal Note',
       content: '',
       isPinned: false,
       isArchived: false,
@@ -283,8 +287,9 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
 
     onSaveNote(newNote);
     setSelectedNoteId(newId);
+    setViewMode('editor');
     setMobileTab('editor');
-    onShowToast('Created blank note.');
+    onShowToast('Created new personal note.');
   };
 
   // Duplicate Note
@@ -316,7 +321,7 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
 
   // AI Assistant Invocation
   const handleInvokeAIWriting = async (
-    action: 'improve' | 'grammar' | 'expand' | 'key_points' | 'summarize' | 'faq' | 'flashcards' | 'study_guide',
+    action: 'improve' | 'rewrite' | 'grammar' | 'explain' | 'expand' | 'key_points' | 'summarize' | 'faq' | 'flashcards' | 'study_guide',
     label: string
   ) => {
     if (!currentNote) return;
@@ -528,11 +533,11 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
 <body>
   <h1>${activeTitle}</h1>
   <div>${activeContent
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\n\n/g, '</p><p>')
-    .replace(/\n/g, '<br/>')}</div>
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\n\n/g, '</p><p>')
+        .replace(/\n/g, '<br/>')}</div>
 </body>
 </html>`;
     const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword;charset=utf-8' });
@@ -577,6 +582,9 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
         if (!showArchived && n.isArchived) return false;
         if (showArchived && !n.isArchived) return false;
         if (showPinnedOnly && !n.isPinned) return false;
+        const isPersonal = n.noteKind === 'personal' || (n.noteKind !== 'source_notebook' && (!n.sources || n.sources.length === 0));
+        if (noteScope === 'personal' && !isPersonal) return false;
+        if (noteScope === 'source_linked' && isPersonal) return false;
         if (selectedFolder !== 'f-all' && n.folderId !== selectedFolder) return false;
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
@@ -599,7 +607,7 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
           return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
         }
       });
-  }, [notes, showPinnedOnly, selectedFolder, searchQuery, sortBy]);
+  }, [notes, showArchived, showPinnedOnly, noteScope, selectedFolder, searchQuery, sortBy]);
 
   // Aggregate all sources in workspace for attaching
   const availableWorkspaceSources = useMemo(() => {
@@ -678,15 +686,35 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
           <div className="p-3 border-b border-[var(--border-subtle)] space-y-2 shrink-0 bg-[var(--bg-panel-header)]">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-xs uppercase tracking-wider text-[var(--text-primary)]">
-                My Notes ({filteredNotes.length})
+                Notepad ({filteredNotes.length})
               </span>
               <button
                 onClick={handleCreateBlankNote}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-xs font-semibold shadow-sm transition-all"
               >
                 <Plus size={13} />
-                <span>Blank Note</span>
+                <span>New Note</span>
               </button>
+            </div>
+
+            {/* Personal vs Source-Linked filter (keeps personal notes distinct from AI artifacts) */}
+            <div className="grid grid-cols-3 gap-1 bg-[var(--bg-input)] p-0.5 rounded-lg border border-[var(--border-subtle)] text-[10px] font-semibold">
+              {([
+                { id: 'all', label: 'All' },
+                { id: 'personal', label: 'Personal' },
+                { id: 'source_linked', label: 'Source-Linked' },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setNoteScope(tab.id)}
+                  className={`py-1 rounded-md transition-colors ${noteScope === tab.id
+                      ? 'bg-[var(--bg-panel)] text-[var(--accent-primary)] shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
             {/* Search Input */}
@@ -854,11 +882,10 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
                   <div className="flex items-center bg-[var(--bg-input)] p-0.5 rounded-lg border border-[var(--border-subtle)] shrink-0">
                     <button
                       onClick={() => setViewMode('document')}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                        viewMode === 'document'
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${viewMode === 'document'
                           ? 'bg-[var(--accent-primary)] text-white shadow-xs'
                           : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
+                        }`}
                       title="Document View: Publication grade formatted document without raw markdown"
                     >
                       <Eye size={13} />
@@ -866,11 +893,10 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
                     </button>
                     <button
                       onClick={() => setViewMode('editor')}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                        viewMode === 'editor'
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${viewMode === 'editor'
                           ? 'bg-[var(--accent-primary)] text-white shadow-xs'
                           : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
+                        }`}
                       title="Editor Mode: Edit Markdown content directly"
                     >
                       <Edit3 size={13} />
@@ -989,11 +1015,10 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
                   {/* Archive Note */}
                   <button
                     onClick={() => handleToggleArchive()}
-                    className={`p-1.5 rounded-lg transition-colors ${
-                      currentNote.isArchived
+                    className={`p-1.5 rounded-lg transition-colors ${currentNote.isArchived
                         ? 'text-purple-600 bg-purple-50 dark:bg-purple-950/40'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card-hover)]'
-                    }`}
+                      }`}
                     title={currentNote.isArchived ? 'Restore from Archive' : 'Archive Note'}
                   >
                     <Archive size={14} />
@@ -1011,11 +1036,10 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
                   {/* AI Assistant Toggle */}
                   <button
                     onClick={() => setIsAIAssistantOpen(!isAIAssistantOpen)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ml-1 ${
-                      isAIAssistantOpen
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ml-1 ${isAIAssistantOpen
                         ? 'bg-[var(--accent-primary)] text-white shadow-sm'
                         : 'bg-[var(--accent-primary-light)] text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-white'
-                    }`}
+                      }`}
                     title="Toggle AI Writing Assistant"
                   >
                     <Sparkles size={13} />
@@ -1114,6 +1138,19 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
                     title="Checklist"
                   >
                     <CheckSquare size={14} />
+                  </button>
+                  <button
+                    onClick={() =>
+                      applyFormatting(
+                        '\n| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n| ',
+                        ' | Value 2 | Value 3 |\n',
+                        'Value 1'
+                      )
+                    }
+                    className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    title="Insert Table"
+                  >
+                    <Table2 size={14} />
                   </button>
                   <button
                     onClick={() => applyFormatting('```\n', '\n```', 'code here')}
@@ -1252,46 +1289,46 @@ export const MyNotesView: React.FC<MyNotesViewProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
-                    onClick={() => handleInvokeAIWriting('improve', 'Improve Writing')}
+                    onClick={() => handleInvokeAIWriting('rewrite', 'Rewrite Note')}
                     disabled={isGeneratingAI}
                     className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] text-left transition-colors font-medium text-[var(--text-primary)] text-[11px]"
                   >
-                    ✨ Improve Writing
-                  </button>
-                  <button
-                    onClick={() => handleInvokeAIWriting('grammar', 'Correct Grammar')}
-                    disabled={isGeneratingAI}
-                    className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] text-left transition-colors font-medium text-[var(--text-primary)] text-[11px]"
-                  >
-                    📝 Fix Grammar
+                    Rewrite Clearly
                   </button>
                   <button
                     onClick={() => handleInvokeAIWriting('summarize', 'Summarize Note')}
                     disabled={isGeneratingAI}
                     className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] text-left transition-colors font-medium text-[var(--text-primary)] text-[11px]"
                   >
-                    📋 Summarize
+                    Summarize
+                  </button>
+                  <button
+                    onClick={() => handleInvokeAIWriting('explain', 'Explain Simply')}
+                    disabled={isGeneratingAI}
+                    className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] text-left transition-colors font-medium text-[var(--text-primary)] text-[11px]"
+                  >
+                    Explain Concept
                   </button>
                   <button
                     onClick={() => handleInvokeAIWriting('expand', 'Expand Explanation')}
                     disabled={isGeneratingAI}
                     className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] text-left transition-colors font-medium text-[var(--text-primary)] text-[11px]"
                   >
-                    🔍 Expand Detail
+                    Expand Detail
                   </button>
                   <button
                     onClick={() => handleInvokeAIWriting('key_points', 'Extract Key Points')}
                     disabled={isGeneratingAI}
                     className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] text-left transition-colors font-medium text-[var(--text-primary)] text-[11px]"
                   >
-                    💡 Key Takeaways
+                    Key Takeaways
                   </button>
                   <button
-                    onClick={() => handleInvokeAIWriting('faq', 'Generate FAQs')}
+                    onClick={() => handleInvokeAIWriting('grammar', 'Correct Grammar')}
                     disabled={isGeneratingAI}
                     className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--accent-primary)] text-left transition-colors font-medium text-[var(--text-primary)] text-[11px]"
                   >
-                    ❓ Generate FAQs
+                    Fix Grammar
                   </button>
                 </div>
               </div>

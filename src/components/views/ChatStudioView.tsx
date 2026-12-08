@@ -1,22 +1,22 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Send, 
-  Sparkles, 
-  Copy, 
-  Check, 
-  BookmarkPlus, 
-  RotateCw, 
-  SlidersHorizontal, 
-  Layers, 
-  ExternalLink, 
-  CheckSquare, 
-  Square, 
-  BookMarked, 
-  ChevronDown, 
-  Lightbulb, 
-  Eye, 
+import {
+  Send,
+  Sparkles,
+  Copy,
+  Check,
+  BookmarkPlus,
+  RotateCw,
+  SlidersHorizontal,
+  Layers,
+  ExternalLink,
+  CheckSquare,
+  Square,
+  BookMarked,
+  ChevronDown,
+  Lightbulb,
+  Eye,
   X,
   FileText,
   Youtube,
@@ -35,6 +35,7 @@ interface ChatStudioViewProps {
   customInstructions?: string;
   onSendMessage: (query: string) => void;
   onSaveAsNote: (content: string) => void;
+  onSaveAsArtifact?: (content: string) => void;
   onSelectPersona: (persona: NotebookPersona, customText?: string) => void;
   onToggleSource: (sourceId: string) => void;
   onSelectAllSources: () => void;
@@ -69,6 +70,7 @@ export const ChatStudioView: React.FC<ChatStudioViewProps> = ({
   customInstructions,
   onSendMessage,
   onSaveAsNote,
+  onSaveAsArtifact,
   onSelectPersona,
   onToggleSource,
   onSelectAllSources,
@@ -159,11 +161,10 @@ export const ChatStudioView: React.FC<ChatStudioViewProps> = ({
                           onSelectPersona(pKey);
                         }
                       }}
-                      className={`w-full text-left p-2 rounded-lg text-xs transition-colors ${
-                        isCur
+                      className={`w-full text-left p-2 rounded-lg text-xs transition-colors ${isCur
                           ? 'bg-[var(--accent-primary-light)] text-[var(--accent-primary)] font-semibold'
                           : 'text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]'
-                      }`}
+                        }`}
                     >
                       <div className="font-semibold text-[var(--text-primary)]">{p.title}</div>
                       <div className="text-[10px] text-[var(--text-muted)] mt-0.5 line-clamp-1">{p.desc}</div>
@@ -179,11 +180,10 @@ export const ChatStudioView: React.FC<ChatStudioViewProps> = ({
         <div className="relative">
           <button
             onClick={() => setIsSourceSelectorOpen(!isSourceSelectorOpen)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
-              selectedCount > 0
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ${selectedCount > 0
                 ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
                 : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300'
-            }`}
+              }`}
           >
             <span className={`w-2 h-2 rounded-full ${selectedCount > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
             <span>
@@ -225,9 +225,8 @@ export const ChatStudioView: React.FC<ChatStudioViewProps> = ({
                       <button
                         key={src.id}
                         onClick={() => onToggleSource(src.id)}
-                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors ${
-                          isChecked ? 'bg-[var(--accent-primary-light)]/40' : 'hover:bg-[var(--bg-card-hover)]'
-                        }`}
+                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors ${isChecked ? 'bg-[var(--accent-primary-light)]/40' : 'hover:bg-[var(--bg-card-hover)]'
+                          }`}
                       >
                         {isChecked ? (
                           <CheckSquare size={14} className="text-[var(--accent-primary)] shrink-0" />
@@ -291,11 +290,10 @@ export const ChatStudioView: React.FC<ChatStudioViewProps> = ({
                 )}
 
                 <div
-                  className={`max-w-[85%] sm:max-w-[78%] rounded-2xl p-4 text-xs leading-relaxed shadow-sm ${
-                    isUser
+                  className={`max-w-[85%] sm:max-w-[78%] rounded-2xl p-4 text-xs leading-relaxed shadow-sm ${isUser
                       ? 'bg-[var(--accent-primary)] text-white font-medium rounded-tr-none'
                       : 'bg-[var(--bg-panel)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-tl-none space-y-3'
-                  }`}
+                    }`}
                 >
                   {isUser ? (
                     <div className="whitespace-pre-wrap">{msg.content}</div>
@@ -342,11 +340,25 @@ export const ChatStudioView: React.FC<ChatStudioViewProps> = ({
                       <button
                         onClick={() => handleSave(msg.id, msg.content)}
                         className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors"
-                        title="Save to Notebook Notes"
+                        title="Save to Notepad as a Personal Note"
                       >
                         {savedNoteId === msg.id ? <Check size={12} className="text-emerald-500" /> : <BookmarkPlus size={12} />}
-                        <span>{savedNoteId === msg.id ? 'Saved' : 'Save as Note'}</span>
+                        <span>{savedNoteId === msg.id ? 'Saved to Notepad' : 'Save to Notepad'}</span>
                       </button>
+
+                      {onSaveAsArtifact && (
+                        <>
+                          <span>&bull;</span>
+                          <button
+                            onClick={() => onSaveAsArtifact(msg.content)}
+                            className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors"
+                            title="Save as AI Artifact in Creation Studio"
+                          >
+                            <Sparkles size={12} />
+                            <span>Save as Artifact</span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -431,16 +443,38 @@ export const ChatStudioView: React.FC<ChatStudioViewProps> = ({
               <div>
                 <span className="text-[10px] font-bold uppercase text-[var(--text-muted)] block">Reference Location</span>
                 <span className="font-semibold text-[var(--accent-primary)]">{activeCitationModal.formattedReference}</span>
+                {activeCitationModal.sectionHeading && (
+                  <span className="block text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    Section: <strong>{activeCitationModal.sectionHeading}</strong>
+                  </span>
+                )}
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase text-[var(--text-muted)] block">Verifiable Text Excerpt</span>
-                <blockquote className="p-3 rounded-lg bg-[var(--bg-input)] border border-[var(--border-subtle)] italic text-[var(--text-secondary)] mt-1">
+                <blockquote className="p-3 rounded-lg bg-[var(--bg-input)] border border-[var(--border-subtle)] italic text-[var(--text-secondary)] mt-1 leading-relaxed">
                   &ldquo;{activeCitationModal.citationText}&rdquo;
                 </blockquote>
               </div>
             </div>
 
-            <div className="mt-4 flex justify-end">
+            <div className="mt-4 flex items-center justify-between gap-2">
+              {activeCitationModal.sourceUrl ? (
+                <a
+                  href={activeCitationModal.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] hover:bg-[var(--bg-card-hover)] text-[var(--accent-primary)] text-xs font-semibold"
+                >
+                  <ExternalLink size={12} />
+                  <span>
+                    {activeCitationModal.timestampSeconds !== undefined
+                      ? 'Jump to Video Timestamp'
+                      : 'Open Original Source'}
+                  </span>
+                </a>
+              ) : (
+                <span />
+              )}
               <button
                 onClick={() => setActiveCitationModal(null)}
                 className="px-4 py-1.5 rounded-lg bg-[var(--accent-primary)] text-white text-xs font-semibold"

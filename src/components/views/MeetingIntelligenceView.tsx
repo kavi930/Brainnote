@@ -1,22 +1,25 @@
 'use client';
 
-import React from 'react';
-import { 
-  Mic, 
-  Users, 
-  Clock, 
-  CheckSquare, 
-  Play, 
-  Plus, 
-  Headphones, 
-  Sparkles, 
+import React, { useState } from 'react';
+import {
+  Mic,
+  Users,
+  Clock,
+  CheckSquare,
+  Play,
+  Plus,
+  Headphones,
+  Sparkles,
   Calendar,
   FileText,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Eye,
+  X
 } from 'lucide-react';
 import { Notebook, NoteSource, AIArtifact, SourceType } from '@/types';
 import { UniversalArtifactRenderer } from '../document/UniversalArtifactRenderer';
+import { SourceStatusBadge } from '../ui/SourceStatusBadge';
 
 interface MeetingIntelligenceViewProps {
   notebooks: Notebook[];
@@ -35,6 +38,7 @@ export const MeetingIntelligenceView: React.FC<MeetingIntelligenceViewProps> = (
   isGenerating = false,
   onOpenArtifact,
 }) => {
+  const [selectedTranscriptSource, setSelectedTranscriptSource] = useState<(NoteSource & { notebookTitle: string }) | null>(null);
   // Filter all audio and meeting sources
   const meetingSources: (NoteSource & { notebookTitle: string })[] = [];
   notebooks.forEach((nb) => {
@@ -175,10 +179,14 @@ export const MeetingIntelligenceView: React.FC<MeetingIntelligenceViewProps> = (
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 size={12} />
-                    Ready
-                  </span>
+                  <SourceStatusBadge status={src.processingStatus} compact />
+                  <button
+                    onClick={() => setSelectedTranscriptSource(selectedTranscriptSource?.id === src.id ? null : src)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:bg-[var(--bg-card-hover)] text-[11px] font-semibold text-[var(--text-primary)]"
+                  >
+                    <Eye size={12} />
+                    <span>{selectedTranscriptSource?.id === src.id ? 'Hide Transcript' : 'Transcript'}</span>
+                  </button>
                 </div>
               </div>
             ))}
@@ -186,6 +194,52 @@ export const MeetingIntelligenceView: React.FC<MeetingIntelligenceViewProps> = (
         ) : (
           <div className="text-center py-10 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)] text-xs text-[var(--text-muted)]">
             No audio or meeting files in workspace. Click &ldquo;Record / Upload Audio&rdquo; to ingest a meeting.
+          </div>
+        )}
+
+        {/* Speaker-Labeled Transcript Viewer */}
+        {selectedTranscriptSource && (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+              <div className="flex items-center gap-2">
+                <Users size={14} className="text-[var(--accent-primary)]" />
+                <h4 className="font-bold text-xs text-[var(--text-primary)]">
+                  Speaker-Labeled Transcript: {selectedTranscriptSource.title}
+                </h4>
+              </div>
+              <button
+                onClick={() => setSelectedTranscriptSource(null)}
+                className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="max-h-64 overflow-y-auto space-y-2 text-xs">
+              {(selectedTranscriptSource.rawTranscript || 'No transcript text available for this recording.')
+                .split('\n')
+                .filter((line) => line.trim().length > 0)
+                .map((line, idx) => {
+                  const speakerMatch = line.match(/^(\[[^\]]+\]\s*)?([A-Za-z][A-Za-z0-9\s().-]{1,36}):\s*(.+)$/);
+                  if (speakerMatch) {
+                    return (
+                      <div key={idx} className="p-2 rounded-lg bg-[var(--bg-input)]/70 border border-[var(--border-subtle)]">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          {speakerMatch[1] && (
+                            <span className="text-[10px] font-mono text-[var(--text-muted)]">{speakerMatch[1].trim()}</span>
+                          )}
+                          <span className="text-[11px] font-bold text-[var(--accent-primary)]">{speakerMatch[2]}</span>
+                        </div>
+                        <p className="text-[var(--text-secondary)] leading-relaxed">{speakerMatch[3]}</p>
+                      </div>
+                    );
+                  }
+                  return (
+                    <p key={idx} className="text-[var(--text-secondary)] leading-relaxed px-1">
+                      {line}
+                    </p>
+                  );
+                })}
+            </div>
           </div>
         )}
       </div>

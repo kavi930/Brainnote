@@ -22,6 +22,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { Notebook, NoteSource, AIArtifact, PrimaryNavSection, SourceType } from '@/types';
+import { normalizeSourceStatus } from '@/lib/source-status';
 
 interface HomeDashboardViewProps {
   userName: string;
@@ -74,8 +75,11 @@ export const HomeDashboardView: React.FC<HomeDashboardViewProps> = ({
   // Recent 4 artifacts
   const recentArtifacts = [...allArtifacts].slice(0, 4);
 
-  // Sources with pending/processing status
-  const activeProcessingJobs = allSources.filter((s) => s.processingStatus === 'processing' || s.processingStatus === 'pending');
+  // Sources with active extraction, partial extraction, or blocked/failed attention status
+  const activeProcessingJobs = allSources.filter((s) => {
+    const st = normalizeSourceStatus(s.processingStatus);
+    return st === 'extracting' || st === 'pending' || st === 'partially_extracted' || st === 'blocked' || st === 'failed';
+  });
 
   const getSourceIcon = (type: SourceType) => {
     switch (type) {

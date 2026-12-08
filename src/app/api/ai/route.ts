@@ -672,7 +672,7 @@ export async function POST(req: NextRequest) {
 
     // 17. WRITING ASSISTANT
     else if (artifactType === 'writing_assist') {
-      const action = (body.writingAction || 'improve') as 'improve' | 'grammar' | 'expand' | 'key_points' | 'summarize' | 'faq';
+      const action = (body.writingAction || 'improve') as 'improve' | 'rewrite' | 'grammar' | 'explain' | 'expand' | 'key_points' | 'summarize' | 'faq';
       const res = await assistWriting(action, content || '', effectiveTitle);
       return NextResponse.json({
         success: true,

@@ -158,6 +158,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          processingStatus: result.processingStatus,
+          extractionLevel: result.extractionLevel || 'none',
           error: result.error?.message || 'Ingestion failed',
           errorCode: result.error?.code,
           suggestedAlternative: result.error?.suggestedAlternative,
@@ -177,43 +179,72 @@ export async function POST(req: NextRequest) {
       fileSizeBytes: result.fileSizeBytes,
       rawTranscript: result.extractedText,
       processingStatus: result.processingStatus,
+      extractionLevel: result.extractionLevel,
       createdAt: new Date().toISOString(),
-      metadata: result.metadata,
+      metadata: {
+        ...(result.metadata || {}),
+        chunks: result.chunks || [],
+        extractionLevel: result.extractionLevel,
+      },
     };
+
+    // Derive an honest, grounded summary directly from extracted text/abstract (never generic boilerplate)
+    const cleanExcerpt = (
+      (typeof result.metadata?.abstract === 'string' && result.metadata.abstract) ||
+      result.extractedText
+        .replace(/^#+\s+.*$/gm, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    ).slice(0, 650);
+
+    const extractedSections = Array.isArray(result.metadata?.sectionHeadings)
+      ? (result.metadata.sectionHeadings as string[])
+      : [];
+
+    const groundedTakeaways: string[] = [];
+    if (result.extractionLevel === 'abstract_only') {
+      groundedTakeaways.push('Partial extraction: Only the article abstract/preview was publicly accessible. Upload the PDF or paste full text for complete analysis.');
+    }
+    if (extractedSections.length > 0) {
+      groundedTakeaways.push(`Indexed sections: ${extractedSections.slice(0, 6).join(', ')}.`);
+    }
+    if (result.chunks && result.chunks.length > 0) {
+      groundedTakeaways.push(`${result.chunks.length} verifiable passages indexed for source-grounded Q&A.`);
+    }
 
     const finalArtifacts = result.artifacts && result.artifacts.length > 0
       ? result.artifacts
-      : [
-        {
-          id: `art-sum-${Date.now()}`,
-          tenantId: ingestionReq.tenantId,
-          noteId: result.noteId,
-          userId: ingestionReq.userId || 'user-active',
-          artifactType: 'summary' as const,
-          title: 'Executive Summary',
-          content: {
-            summaryText: `Extracted key insights from ${result.title}. Content processed and grounded with citations.`,
-            keyTakeaways: [
-              'Source analyzed and indexed with verifiable citations.',
-              'Grounded context extracted for downstream study tools & active recall.',
-            ],
+      : cleanExcerpt.length >= 60
+        ? [
+          {
+            id: `art-sum-${Date.now()}`,
+            tenantId: ingestionReq.tenantId,
+            noteId: result.noteId,
+            userId: ingestionReq.userId || 'user-active',
+            artifactType: 'summary' as const,
+            title: `Extracted Overview: ${result.title}`,
+            content: {
+              summaryText: cleanExcerpt + (cleanExcerpt.length >= 650 ? '…' : ''),
+              keyTakeaways: groundedTakeaways.length > 0 ? groundedTakeaways : [`Extracted from ${result.title}.`],
+            },
+            modelUsed: 'grounded-extractor',
+            tokensConsumed: Math.min(1200, Math.ceil(cleanExcerpt.length / 4)),
+            createdAt: new Date().toISOString(),
           },
-          modelUsed: 'Gemini 1.5 Pro',
-          tokensConsumed: 1200,
-          createdAt: new Date().toISOString(),
-        },
-      ];
+        ]
+        : [];
 
     const newNote = {
       id: result.noteId,
       tenantId: ingestionReq.tenantId,
       userId: ingestionReq.userId || 'user-active',
+      noteKind: 'source_notebook' as const,
       title: result.title,
       content: result.structuredMarkdown,
-      isPinned: true,
+      isPinned: false,
       isArchived: false,
       tags: [
-        { id: `t-${result.sourceType}-${Date.now()}`, tenantId: ingestionReq.tenantId, name: result.sourceType, color: '#7C3AED' },
+        { id: `t-${result.sourceType}-${Date.now()}`, tenantId: ingestionReq.tenantId, name: sourceRecord.sourceType, color: '#7C3AED' },
       ],
       sources: [sourceRecord],
       aiArtifacts: finalArtifacts,
@@ -237,6 +268,8 @@ export async function POST(req: NextRequest) {
       noteId: result.noteId,
       source: sourceRecord,
       note: newNote,
+      processingStatus: result.processingStatus,
+      extractionLevel: result.extractionLevel,
       initialMarkdown: result.structuredMarkdown,
       artifacts: finalArtifacts,
       isAsync: result.isAsync,

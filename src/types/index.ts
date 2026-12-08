@@ -6,7 +6,17 @@ export type SubscriptionTier = 'trial' | 'pro' | 'team';
 export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'canceled';
 
 export type SourceType = 'youtube' | 'pdf' | 'audio' | 'video' | 'web' | 'meeting' | 'presentation' | 'document';
-export type SourceProcessingStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type SourceProcessingStatus =
+  | 'pending'
+  | 'extracting'
+  | 'processing' // legacy alias -> extracting
+  | 'ready'
+  | 'completed' // legacy alias -> ready
+  | 'partially_extracted'
+  | 'blocked'
+  | 'failed';
+
+export type SourceExtractionLevel = 'full' | 'abstract_only' | 'manual' | 'none';
 
 export type AIArtifactType =
   | 'summary'
@@ -39,23 +49,24 @@ export type AIArtifactType =
   | 'concepts';
 
 export type PrimaryNavSection =
-  // WORKSPACE
+  // Stage 3.5 Primary 10 Navigation Sections
   | 'home'
-  | 'my_research'
-  | 'my_notes'
+  | 'capture_import'
   | 'library'
   | 'ai_chat'
-  | 'agent_studio'
-  // AI TOOLS
+  | 'notepad'
   | 'creation_studio'
   | 'learning_review'
-  | 'research_visualization'
   | 'meetings'
-  // ACCOUNT
-  | 'profile'
+  | 'knowledge_connections'
   | 'settings'
+  // Preserved legacy & sub-route identifiers
+  | 'my_notes'
+  | 'my_research'
+  | 'agent_studio'
+  | 'research_visualization'
+  | 'profile'
   | 'retention'
-  // Utility & legacy views
   | 'web_sources'
   | 'documents'
   | 'videos'
@@ -159,11 +170,13 @@ export interface CitationAnchor {
   sourceId: string;
   sourceTitle: string;
   sourceType: SourceType;
+  sourceUrl?: string;
+  sectionHeading?: string;
   timestampSeconds?: number;
   pageNumber?: number;
   slideNumber?: number;
   citationText: string;
-  formattedReference: string; // e.g. "[YouTube @ 12:45]" or "[PDF p. 14]"
+  formattedReference: string; // e.g. "[YouTube @ 12:45]", "[PDF p. 14]", or "[Article — Results]"
 }
 
 export interface NoteSource {
@@ -177,6 +190,7 @@ export interface NoteSource {
   durationSeconds?: number;
   rawTranscript?: string;
   processingStatus: SourceProcessingStatus;
+  extractionLevel?: SourceExtractionLevel;
   errorMessage?: string;
   metadata?: Record<string, unknown>;
   createdAt: string;
@@ -287,6 +301,8 @@ export interface Note {
   tenantId: string;
   userId: string;
   folderId?: string;
+  noteKind?: 'personal' | 'source_notebook';
+  linkedNotebookId?: string;
   title: string;
   content: string;
   isPinned: boolean;
